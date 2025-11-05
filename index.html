@@ -1,0 +1,822 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Small Plannets Game</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Google Font (Poppins) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    
+    <style>
+        /* Base styles */
+        body, html {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            height: 100%;
+            background-color: #0a0a0a;
+            color: white;
+            font-family: 'Poppins', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        }
+        
+        /* Canvas sits on top */
+        #gameCanvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            cursor: none;
+            background-color: transparent; /* Canvas is transparent to show background */
+            position: relative;
+            z-index: 10;
+        }
+        
+        /* Background image overlay */
+        #background-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: -1; /* Sits behind everything */
+            background-size: cover;
+            background-position: center;
+        }
+        
+        /* Custom scrollbar for rules */
+        .rules-container::-webkit-scrollbar {
+            width: 8px;
+        }
+        .rules-container::-webkit-scrollbar-track {
+            background: #2d3748; /* gray-800 */
+            border-radius: 4px;
+        }
+        .rules-container::-webkit-scrollbar-thumb {
+            background: #4a5568; /* gray-600 */
+            border-radius: 4px;
+        }
+        .rules-container::-webkit-scrollbar-thumb:hover {
+            background: #718096; /* gray-500 */
+        }
+    </style>
+</head>
+<body class="bg-gray-900">
+    <!-- Dynamic Background Image -->
+    <div id="background-overlay"></div>
+    
+    <!-- The canvas where the game is rendered -->
+    <canvas id="gameCanvas"></canvas>
+    
+    <!-- Pause Button (Styled with Tailwind) -->
+    <button id="pauseButton" class="hidden absolute top-4 right-5 z-50 w-12 h-12 text-2xl font-bold text-white bg-black/30 rounded-lg hover:bg-black/60 transition-colors">
+        ||
+    </button>
+
+    <!-- Overlay for win/lose messages and restart button -->
+    <div id="gameOverMenu" class="hidden absolute top-0 left-0 w-full h-full bg-black/80 flex justify-center items-center text-center z-[100] cursor-default">
+        <div class="bg-gray-900/95 p-10 sm:p-16 rounded-2xl shadow-2xl border border-gray-700 max-w-md w-full">
+            <h1 id="gameOverText" class="text-4xl sm:text-5xl font-bold mb-8">You Win!</h1>
+            <div class="grid grid-cols-1 gap-4">
+                <button id="restartButton" class="px-6 py-3 text-lg font-semibold text-white bg-gray-600 rounded-lg hover:bg-gray-500 transition-colors">
+                    New Game (1 AI)
+                </button>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Overlay for the Pause Menu (Styled with Tailwind) -->
+    <div id="pauseMenu" class="hidden absolute top-0 left-0 w-full h-full bg-black/80 flex justify-center items-center z-[100] cursor-default p-4">
+        <div class="bg-gray-900/95 p-8 sm:p-12 rounded-2xl shadow-2xl border border-gray-700 max-w-4xl w-full max-h-[90vh] grid grid-cols-1 md:grid-cols-2 gap-8 md:gap-12 items-start">
+            
+            <!-- Column 1: Rules -->
+            <div class="rules-container max-h-[65vh] overflow-y-auto pr-4 text-left">
+                <h2 class="text-3xl font-bold mb-6 text-white">How to Play</h2>
+                <div class="space-y-3 text-gray-300">
+                    <p><strong class="text-white">Objective:</strong> Eliminate all AI opponents by capturing their suns.</p>
+                    <p><strong class="text-white">Capture:</strong> Send particles to Neutral (grey) or Enemy suns. You must reduce their particle count to 0, then fill their "capture bar" (the ring) to take control.</p>
+                    <p><strong class="text-white">Attack:</strong> Click one or more of your suns, then click an enemy/neutral sun to send 50% of their particles.</p>
+                    <p><strong class="text-white">Reinforce:</strong> Click one of your suns, then click *another* of your own suns to send 50% as reinforcements.</p>
+                    <p><strong class="text-white">Multi-Select:</strong> Hold <strong class="text-white">Shift</strong> and click multiple player suns to select them as a group. Then, click an enemy to attack from all of them.</p>
+                    <p><strong class="text-white">Production:</strong> Owned suns automatically generate particles. Larger suns generate faster.</p>
+                    <p><strong class="text-white">Damage:</strong> Damaged suns (capture bar not full) regenerate slowly and have <strong>greatly reduced</strong> particle production.</p>
+                    <p><strong class="text-white">Tension:</strong> The spawn rate for *all* suns increases over time. Be aggressive!</p>
+                </div>
+            </div>
+            
+            <!-- Column 2: Buttons -->
+            <div class="flex flex-col gap-4 w-full">
+                <h2 class="text-3xl font-bold mb-2 text-white text-center md:text-left">Game Paused</h2>
+                <button id="resumeButton" class="w-full px-6 py-3 text-lg font-semibold text-white bg-green-600 rounded-lg hover:bg-green-500 transition-colors">
+                    Resume Game
+                </button>
+                
+                <!-- New Game Section -->
+                <h3 class="text-2xl font-bold mt-6 mb-2 text-white text-center md:text-left">New Game</h3>
+                <div class="grid grid-cols-3 gap-3 w-full">
+                    <button id="pauseRestart1AI" class="w-full px-4 py-3 text-lg font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-500 transition-colors">
+                        Vs 1 AI
+                    </button>
+                    <button id="pauseRestart2AI" class="w-full px-4 py-3 text-lg font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-500 transition-colors">
+                        Vs 2 AIs
+                    </button>
+                    <button id="pauseRestart3AI" class="w-full px-4 py-3 text-lg font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-500 transition-colors">
+                        Vs 3 AIs
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        window.addEventListener('load', () => {
+            const canvas = document.getElementById('gameCanvas');
+            const ctx = canvas.getContext('2d');
+            
+            const ui = {
+                gameOverMenu: document.getElementById('gameOverMenu'),
+                pauseMenu: document.getElementById('pauseMenu'),
+                pauseButton: document.getElementById('pauseButton'),
+                gameOverText: document.getElementById('gameOverText'),
+                restartButton: document.getElementById('restartButton'),
+                resumeButton: document.getElementById('resumeButton'),
+                pauseRestart1AI: document.getElementById('pauseRestart1AI'),
+                pauseRestart2AI: document.getElementById('pauseRestart2AI'),
+                pauseRestart3AI: document.getElementById('pauseRestart3AI'),
+                backgroundOverlay: document.getElementById('background-overlay')
+            };
+
+            const PLAYER = 'player';
+            const NEUTRAL = 'neutral';
+            
+            const AI_PERSONALITY_STANDARD = 'Standard';
+            const AI_PERSONALITY_AGGRESSIVE = 'Aggressive';
+            const AI_PERSONALITY_DEFENSIVE = 'Defensive';
+
+            const COLORS = {
+                [PLAYER]: '#0d6efd',  // Blue
+                'ai_1': '#dc3545',    // Red (Aggressive)
+                'ai_2': '#ffc107',    // Yellow (Defensive)
+                'ai_3': '#198754',    // Green (Standard)
+                [NEUTRAL]: '#6c757d', // Grey
+                'white': '#ffffff',
+                'selection': '#ffffff'
+            };
+
+            const GAME_TUNING = {
+                PARTICLE_SPEED: 50,
+                BASE_SUN_SPAWN_RATE: 1.0,
+                NEUTRAL_SPAWN_MODIFIER: 0.25,
+                AI_DECISION_INTERVAL: 2.0,
+                TENSION_INCREASE_INTERVAL: 30,
+                TENSION_SPAWN_INCREASE: 0.2,
+                PLAYER_STARTING_PARTICLES: 40,
+                AI_STARTING_PARTICLES: 40,
+                // AI Tuning
+                AGGRESSIVE_AI_ATTACK_THRESHOLD: 15, 
+                AGGRESSIVE_AI_REINFORCE_THRESHOLD: 80,
+                DEFENSIVE_AI_REINFORCE_THRESHOLD: 40,
+                DEFENSIVE_AI_ATTACK_THRESHOLD: 120,
+                // Damage Tuning
+                DAMAGED_PRODUCTION_MODIFIER: 0.1,
+                DAMAGED_REGEN_RATE: 2.0,
+                // Background Tuning
+                BACKGROUND_IMAGE_URL: 'https://images.unsplash.com/photo-1538370965046-79c0d6907d47?auto=format&fit=crop&w=2070&q=80',
+                BACKGROUND_IMAGE_OPACITY: 0.15 // 15% opacity
+            };
+
+            const PARTICLE_RADIUS = 3;
+            const PARTICLE_COLLISION_RADIUS_SQR = (PARTICLE_RADIUS * 2) ** 2;
+            const SUN_MIN_RADIUS = 20;
+            const SUN_MAX_RADIUS = 40;
+            const PI_2 = Math.PI * 2;
+            const PI_HALF = Math.PI / 2;
+
+            let suns = [];
+            let particles = [];
+            let lastTimestamp = 0;
+            let aiUpdateTimer = 0;
+            let gameOver = false;
+            let gameRunning = false; 
+            let isPaused = false;
+            let mousePos = { x: 0, y: 0 };
+            let isMouseOnCanvas = true;
+            let gameTimer = 0;
+            let spawnRateMultiplier = 1.0;
+            let totalAIs = 0;
+            let isShiftPressed = false; // For multi-select
+
+            function getDistanceSqr(x1, y1, x2, y2) {
+                return (x2 - x1) ** 2 + (y2 - y1) ** 2;
+            }
+            
+            function isClickInsideSun(x, y, sun) {
+                return getDistanceSqr(x, y, sun.x, sun.y) < sun.radius ** 2;
+            }
+
+            function formatTime(seconds) {
+                const mins = Math.floor(seconds / 60);
+                const secs = Math.floor(seconds % 60);
+                return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
+            }
+
+            function applyGameTuning() {
+                ui.backgroundOverlay.style.backgroundImage = `url(${GAME_TUNING.BACKGROUND_IMAGE_URL})`;
+                ui.backgroundOverlay.style.opacity = GAME_TUNING.BACKGROUND_IMAGE_OPACITY;
+            }
+
+            class Sun {
+                constructor(x, y, radius, owner, initialParticles) {
+                    this.x = x;
+                    this.y = y;
+                    this.radius = radius;
+                    this.owner = owner;
+                    this.particleCount = initialParticles;
+                    this.spawnProgress = 0; 
+                    this.isSelected = false;
+                    this.captureThreshold = Math.floor(this.radius); 
+                    this.captureProgress = 0;
+                    this.capturingOwner = null;
+                    
+                    if (this.owner !== NEUTRAL) {
+                        this.captureProgress = this.captureThreshold;
+                        this.capturingOwner = this.owner;
+                    }
+                }
+
+                update(deltaTime) {
+                    const globalSpawnRate = GAME_TUNING.BASE_SUN_SPAWN_RATE * spawnRateMultiplier;
+
+                    if (this.owner !== NEUTRAL && !gameOver) {
+                        let currentSpawnRate = globalSpawnRate * (this.radius / SUN_MIN_RADIUS);
+
+                        if (this.captureProgress < this.captureThreshold) {
+                            this.captureProgress += GAME_TUNING.DAMAGED_REGEN_RATE * deltaTime;
+                            if (this.captureProgress > this.captureThreshold) {
+                                this.captureProgress = this.captureThreshold;
+                            }
+                            currentSpawnRate *= GAME_TUNING.DAMAGED_PRODUCTION_MODIFIER;
+                        }
+
+                        this.spawnProgress += currentSpawnRate * deltaTime;
+                        if (this.spawnProgress >= 1) {
+                            this.particleCount += Math.floor(this.spawnProgress);
+                            this.spawnProgress = this.spawnProgress % 1;
+                        }
+                        
+                    } else if (this.owner === NEUTRAL && !gameOver) {
+                        if (this.capturingOwner === null) {
+                            const neutralSpawnRate = (globalSpawnRate * GAME_TUNING.NEUTRAL_SPAWN_MODIFIER) * (this.radius / SUN_MIN_RADIUS);
+                            this.spawnProgress += neutralSpawnRate * deltaTime;
+
+                            if (this.spawnProgress >= 1) {
+                                this.particleCount += Math.floor(this.spawnProgress);
+                                this.spawnProgress = this.spawnProgress % 1;
+                            }
+                        }
+                    }
+                }
+
+                draw(ctx) {
+                    const color = COLORS[this.owner] || COLORS[NEUTRAL];
+                    
+                    ctx.strokeStyle = '#333';
+                    ctx.lineWidth = 4;
+                    ctx.beginPath();
+                    ctx.arc(this.x, this.y, this.radius + 8, 0, PI_2);
+                    ctx.stroke();
+
+                    if (this.capturingOwner !== null && this.captureProgress > 0) {
+                        const progressPercent = this.captureProgress / this.captureThreshold;
+                        const arcColor = COLORS[this.capturingOwner] || COLORS[NEUTRAL];
+                        ctx.strokeStyle = arcColor;
+                        ctx.lineWidth = 4;
+                        ctx.beginPath();
+                        ctx.arc(this.x, this.y, this.radius + 8, -PI_HALF, -PI_HALF + (progressPercent * PI_2));
+                        ctx.stroke();
+                    }
+
+                    ctx.fillStyle = color;
+                    ctx.globalAlpha = 0.2;
+                    ctx.beginPath();
+                    ctx.arc(this.x, this.y, this.radius + 5, 0, PI_2);
+                    ctx.fill();
+                    ctx.globalAlpha = 1.0;
+
+                    ctx.fillStyle = color;
+                    ctx.beginPath();
+                    ctx.arc(this.x, this.y, this.radius, 0, PI_2);
+                    ctx.fill();
+
+                    if (this.isSelected) {
+                        ctx.strokeStyle = COLORS.selection;
+                        ctx.lineWidth = 3;
+                        ctx.beginPath();
+                        ctx.arc(this.x, this.y, this.radius + 4, 0, PI_2);
+                        ctx.stroke();
+                    }
+
+                    ctx.fillStyle = COLORS.white;
+                    ctx.font = `bold ${Math.floor(this.radius * 0.8)}px Poppins, sans-serif`;
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText(Math.floor(this.particleCount), this.x, this.y);
+                }
+
+                launchParticles(targetSun) {
+                    if (this.particleCount < 2) return;
+                    const countToSend = Math.floor(this.particleCount / 2);
+                    this.particleCount -= countToSend;
+                    for (let i = 0; i < countToSend; i++) {
+                        const angle = Math.random() * PI_2;
+                        const radiusOffset = Math.random() * this.radius;
+                        const startX = this.x + Math.cos(angle) * radiusOffset;
+                        const startY = this.y + Math.sin(angle) * radiusOffset;
+                        const dirAngle = Math.atan2(targetSun.y - startY, targetSun.x - startX);
+                        const dx = Math.cos(dirAngle) * GAME_TUNING.PARTICLE_SPEED;
+                        const dy = Math.sin(dirAngle) * GAME_TUNING.PARTICLE_SPEED;
+                        particles.push(new Particle(startX, startY, this.owner, targetSun, dx, dy));
+                    }
+                }
+            }
+
+            class Particle {
+                constructor(x, y, owner, targetSun, dx, dy) {
+                    this.x = x;
+                    this.y = y;
+                    this.owner = owner;
+                    this.targetSun = targetSun;
+                    this.dx = dx;
+                    this.dy = dy;
+                    this.isDestroyed = false;
+                }
+
+                updateMovement(deltaTime) {
+                    this.x += this.dx * deltaTime;
+                    this.y += this.dy * deltaTime;
+                    const distToTargetSqr = getDistanceSqr(this.x, this.y, this.targetSun.x, this.targetSun.y);
+                    if (distToTargetSqr < this.targetSun.radius ** 2) {
+                        this.onArrival();
+                        this.isDestroyed = true;
+                    }
+                }
+
+                onArrival() {
+                    const target = this.targetSun;
+                    if (this.owner === target.owner) {
+                        target.particleCount++;
+                        return; 
+                    }
+                    if (target.particleCount > 0) {
+                        target.particleCount--;
+                        return; 
+                    }
+
+                    if (target.capturingOwner === null) {
+                        target.capturingOwner = this.owner;
+                        target.captureProgress = 1;
+                        target.owner = NEUTRAL;
+                    } else if (target.capturingOwner === this.owner) {
+                        target.captureProgress++;
+                    } else {
+                        target.captureProgress--;
+                    }
+
+                    if (target.captureProgress <= 0) {
+                        target.owner = NEUTRAL;
+                        target.capturingOwner = null;
+                        target.captureProgress = 0;
+                    } else if (target.captureProgress >= target.captureThreshold) {
+                        target.owner = target.capturingOwner;
+                        target.particleCount = 1; 
+                        target.captureProgress = target.captureThreshold;
+                    }
+                }
+
+                draw(ctx) {
+                    ctx.fillStyle = COLORS[this.owner] || COLORS[NEUTRAL];
+                    ctx.beginPath();
+                    ctx.arc(this.x, this.y, PARTICLE_RADIUS, 0, PI_2);
+                    ctx.fill();
+                }
+            }
+            
+            function checkParticleCollisions() {
+                for (let i = 0; i < particles.length; i++) {
+                    const p1 = particles[i];
+                    if (p1.isDestroyed) continue; 
+                    for (let j = i + 1; j < particles.length; j++) {
+                        const p2 = particles[j];
+                        if (p2.isDestroyed) continue;
+                        if (p1.owner !== p2.owner && p1.owner !== NEUTRAL && p2.owner !== NEUTRAL) {
+                            if (getDistanceSqr(p1.x, p1.y, p2.x, p2.y) < PARTICLE_COLLISION_RADIUS_SQR) {
+                                p1.isDestroyed = true;
+                                p2.isDestroyed = true;
+                                break; 
+                            }
+                        }
+                    }
+                }
+            }
+
+            function sweepParticles() {
+                particles = particles.filter(p => !p.isDestroyed);
+            }
+
+            function update(deltaTime) {
+                if (gameOver || !gameRunning || isPaused) return;
+                
+                gameTimer += deltaTime;
+                spawnRateMultiplier = 1.0 + Math.floor(gameTimer / GAME_TUNING.TENSION_INCREASE_INTERVAL) * GAME_TUNING.TENSION_SPAWN_INCREASE;
+                
+                suns.forEach(sun => sun.update(deltaTime));
+                particles.forEach(p => p.updateMovement(deltaTime));
+                checkParticleCollisions();
+                sweepParticles();
+
+                aiUpdateTimer += deltaTime;
+                if (aiUpdateTimer >= GAME_TUNING.AI_DECISION_INTERVAL) {
+                    for (let i = 0; i < totalAIs; i++) {
+                        runAILogic(`ai_${i+1}`);
+                    }
+                    aiUpdateTimer = 0;
+                }
+                checkGameOver();
+            }
+
+            function render() {
+                ctx.clearRect(0, 0, canvas.width, canvas.height); // Clear canvas instead of filling
+                
+                if (!gameRunning) return;
+
+                suns.forEach(sun => sun.draw(ctx));
+                particles.forEach(particle => particle.draw(ctx));
+                
+                // Draw hover indicator
+                let hoveredSun = null;
+                if (isMouseOnCanvas && !isPaused) {
+                    hoveredSun = suns.find(sun => isClickInsideSun(mousePos.x, mousePos.y, sun));
+                    if (hoveredSun) {
+                        ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
+                        ctx.lineWidth = 2;
+                        ctx.setLineDash([5, 5]); // Dashed line
+                        ctx.beginPath();
+                        ctx.arc(hoveredSun.x, hoveredSun.y, hoveredSun.radius + 1, 0, PI_2);
+                        ctx.stroke();
+                        ctx.setLineDash([]); // Reset dash
+                    }
+                }
+                
+                // Draw selection lines
+                const selectedSuns = suns.filter(s => s.isSelected && s.owner === PLAYER);
+                if (selectedSuns.length > 0 && isMouseOnCanvas) {
+                    ctx.strokeStyle = COLORS.selection;
+                    ctx.lineWidth = 1;
+                    ctx.globalAlpha = 0.3;
+                    selectedSuns.forEach(sun => {
+                        ctx.beginPath();
+                        ctx.moveTo(sun.x, sun.y);
+                        ctx.lineTo(mousePos.x, mousePos.y);
+                        ctx.stroke();
+                    });
+                    ctx.globalAlpha = 1.0;
+                }
+                
+                // Draw custom cursor
+                if (isMouseOnCanvas && !isPaused) {
+                    ctx.strokeStyle = COLORS.white;
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.arc(mousePos.x, mousePos.y, 8, 0, PI_2);
+                    ctx.stroke();
+                }
+
+                // Draw UI text
+                if (!gameOver) {
+                    ctx.fillStyle = "rgba(255, 255, 255, 0.7)";
+                    ctx.font = "16px Poppins, sans-serif";
+                    ctx.textAlign = "left";
+                    ctx.textBaseline = "top";
+                    ctx.fillText(`Time: ${formatTime(gameTimer)}`, 10, 10);
+                    ctx.fillText(`Spawn Rate: ${spawnRateMultiplier.toFixed(1)}x`, 10, 30);
+                }
+            }
+
+            function gameLoop(timestamp) {
+                if (gameRunning && !isPaused) {
+                    const deltaTime = (timestamp - lastTimestamp) / 1000;
+                    lastTimestamp = timestamp;
+                    update(deltaTime || 0);
+                } else {
+                    lastTimestamp = timestamp; 
+                }
+                
+                render();
+                requestAnimationFrame(gameLoop);
+            }
+            
+            // --- AI LOGIC ---
+            function runAILogic(aiOwner) {
+                let personality;
+                if (aiOwner === 'ai_1') personality = AI_PERSONALITY_AGGRESSIVE;
+                else if (aiOwner === 'ai_2') personality = AI_PERSONALITY_DEFENSIVE;
+                else personality = AI_PERSONALITY_STANDARD;
+
+                const aiSuns = suns.filter(sun => sun.owner === aiOwner);
+                const nonAiSuns = suns.filter(sun => sun.owner !== aiOwner);
+                if (aiSuns.length === 0 || nonAiSuns.length === 0) return;
+                
+                const strongestAiSun = aiSuns.sort((a, b) => b.particleCount - a.particleCount)[0];
+                const weakestAiSun = aiSuns.sort((a, b) => a.particleCount - b.particleCount)[0];
+
+                // --- Personality Behaviors ---
+                if (personality === AI_PERSONALITY_DEFENSIVE) {
+                    // 1. Prioritize Reinforcing
+                    const reinforceThreshold = GAME_TUNING.DEFENSIVE_AI_REINFORCE_THRESHOLD;
+                    if (aiSuns.length > 1 && strongestAiSun.particleCount > (weakestAiSun.particleCount + reinforceThreshold)) {
+                        strongestAiSun.launchParticles(weakestAiSun);
+                        return; // Do only this action
+                    }
+                    
+                    // 2. Expand only to weak neutrals if very strong
+                    const attackThreshold = GAME_TUNING.DEFENSIVE_AI_ATTACK_THRESHOLD;
+                    if (strongestAiSun.particleCount > attackThreshold) {
+                        const weakNeutral = nonAiSuns
+                            .filter(s => s.owner === NEUTRAL && s.particleCount < 10)
+                            .sort((a, b) => getDistanceSqr(strongestAiSun.x, strongestAiSun.y, a.x, a.y) - getDistanceSqr(strongestAiSun.x, strongestAiSun.y, b.x, b.y))[0];
+                        
+                        if (weakNeutral) {
+                            strongestAiSun.launchParticles(weakNeutral);
+                        }
+                    }
+                    // Defensive AI will rarely attack other players
+                    
+                } else {
+                    // Standard and Aggressive AI share some logic
+                    const isAggressive = personality === AI_PERSONALITY_AGGRESSIVE;
+
+                    // 1. Find a Target
+                    const weakestTarget = nonAiSuns
+                        .sort((a, b) => {
+                            const distA = getDistanceSqr(strongestAiSun.x, strongestAiSun.y, a.x, a.y);
+                            const distB = getDistanceSqr(strongestAiSun.x, strongestAiSun.y, b.x, b.y);
+                            const costA = (a.particleCount + (a.captureThreshold - (a.capturingOwner === aiOwner ? a.captureProgress : -a.captureProgress))) * distA;
+                            const costB = (b.particleCount + (b.captureThreshold - (b.capturingOwner === aiOwner ? b.captureProgress : -a.captureProgress))) * distB;
+                            
+                            if (isAggressive) { // Aggressive AI *hates* the player
+                                if (a.owner === PLAYER && b.owner !== PLAYER) return -1;
+                                if (a.owner !== PLAYER && b.owner === PLAYER) return 1;
+                            }
+                            return costA - costB;
+                        })[0];
+                    if (!weakestTarget) return;
+
+                    // 2. Decide to Attack
+                    const attackThreshold = isAggressive ? GAME_TUNING.AGGRESSIVE_AI_ATTACK_THRESHOLD : 20;
+                    if (strongestAiSun.particleCount > attackThreshold && strongestAiSun.particleCount > (weakestTarget.particleCount + 5)) {
+                        strongestAiSun.launchParticles(weakestTarget);
+                    } else if (strongestAiSun.particleCount > 15) { // Fallback to neutrals
+                        const weakNeutral = suns.filter(s => s.owner === NEUTRAL && s.capturingOwner !== aiOwner) 
+                                              .sort((a, b) => getDistanceSqr(strongestAiSun.x, strongestAiSun.y, a.x, a.y) - getDistanceSqr(strongestAiSun.x, strongestAiSun.y, b.x, b.y))[0];
+                        if (weakNeutral) {
+                            strongestAiSun.launchParticles(weakNeutral);
+                        }
+                    }
+                    
+                    // 3. Decide to Reinforce (less often than Defensive)
+                    const reinforceThreshold = isAggressive ? GAME_TUNING.AGGRESSIVE_AI_REINFORCE_THRESHOLD : 80;
+                    if (aiSuns.length > 1 && strongestAiSun.particleCount > reinforceThreshold) {
+                        if (strongestAiSun.particleCount > (weakestAiSun.particleCount + 30)) {
+                            strongestAiSun.launchParticles(weakestAiSun);
+                        }
+                    }
+                }
+            }
+            // --- End AI Logic ---
+            
+            function checkGameOver() {
+                const playerSuns = suns.filter(s => s.owner === PLAYER).length;
+                const playerParticles = particles.filter(p => p.owner === PLAYER).length;
+                const totalAiSuns = suns.filter(s => s.owner.startsWith('ai_')).length;
+                const totalAiParticles = particles.filter(p => p.owner.startsWith('ai_')).length;
+
+                if (playerSuns === 0 && playerParticles === 0) {
+                    showGameOverMessage("You Lose!");
+                } else if (totalAiSuns === 0 && totalAiParticles === 0) {
+                    showGameOverMessage("You Win!");
+                }
+            }
+
+            function showGameOverMessage(text) {
+                gameOver = true;
+                gameRunning = false;
+                ui.gameOverText.textContent = text;
+                ui.gameOverMenu.classList.remove('hidden');
+                ui.pauseButton.classList.add('hidden');
+                canvas.style.cursor = 'default';
+            }
+
+            function startGame(aiCount) {
+                totalAIs = aiCount;
+                gameRunning = true;
+                gameOver = false;
+                isPaused = false;
+                
+                suns = [];
+                particles = [];
+                lastTimestamp = performance.now();
+                aiUpdateTimer = 0;
+                gameTimer = 0;
+                spawnRateMultiplier = 1.0;
+
+                ui.gameOverMenu.classList.add('hidden');
+                ui.pauseMenu.classList.add('hidden');
+                ui.pauseButton.classList.remove('hidden');
+                canvas.style.cursor = 'none';
+                
+                const w = window.innerWidth;
+                const h = window.innerHeight;
+                canvas.width = w;
+                canvas.height = h;
+
+                // Create player and AI suns
+                suns.push(new Sun(w * 0.1, h * 0.5, SUN_MIN_RADIUS + 5, PLAYER, GAME_TUNING.PLAYER_STARTING_PARTICLES));
+                if (aiCount >= 1) suns.push(new Sun(w * 0.9, h * 0.5, SUN_MIN_RADIUS + 5, 'ai_1', GAME_TUNING.AI_STARTING_PARTICLES)); // Red (Aggressive)
+                if (aiCount >= 2) suns.push(new Sun(w * 0.5, h * 0.1, SUN_MIN_RADIUS + 5, 'ai_2', GAME_TUNING.AI_STARTING_PARTICLES)); // Yellow (Defensive)
+                if (aiCount >= 3) suns.push(new Sun(w * 0.5, h * 0.9, SUN_MIN_RADIUS + 5, 'ai_3', GAME_TUNING.AI_STARTING_PARTICLES)); // Green (Standard)
+                
+                // Create neutral suns
+                suns.push(new Sun(w * 0.3, h * 0.25, SUN_MAX_RADIUS, NEUTRAL, 0));
+                suns.push(new Sun(w * 0.7, h * 0.75, SUN_MAX_RADIUS, NEUTRAL, 0));
+                suns.push(new Sun(w * 0.5, h * 0.5, SUN_MIN_RADIUS - 5, NEUTRAL, 0));
+                suns.push(new Sun(w * 0.2, h * 0.8, SUN_MIN_RADIUS, NEUTRAL, 0));
+                suns.push(new Sun(w * 0.8, h * 0.2, SUN_MIN_RADIUS, NEUTRAL, 0));
+                if (aiCount > 1) {
+                     suns.push(new Sun(w * 0.2, h * 0.2, SUN_MIN_RADIUS, NEUTRAL, 0));
+                     suns.push(new Sun(w * 0.8, h * 0.8, SUN_MIN_RADIUS, NEUTRAL, 0));
+                }
+            }
+
+            function togglePause(forceUnpause = false) {
+                if (gameOver || !gameRunning) return;
+
+                if (forceUnpause) {
+                    isPaused = true;
+                }
+                
+                isPaused = !isPaused;
+                
+                if (isPaused) {
+                    ui.pauseMenu.classList.remove('hidden');
+                    canvas.style.cursor = 'default';
+                } else {
+                    lastTimestamp = performance.now(); 
+                    ui.pauseMenu.classList.add('hidden');
+                    canvas.style.cursor = 'none';
+                }
+            }
+
+            function updateMousePosition(event) {
+                const rect = canvas.getBoundingClientRect();
+                mousePos.x = event.clientX - rect.left;
+                mousePos.y = event.clientY - rect.top;
+            }
+
+            function handleCanvasClick(event) {
+                if (gameOver || !gameRunning || isPaused) return;
+                updateMousePosition(event);
+                
+                isShiftPressed = event.shiftKey; // Re-check shift key on click
+
+                const selectedSuns = suns.filter(s => s.isSelected && s.owner === PLAYER);
+                let clickedSun = suns.find(sun => isClickInsideSun(mousePos.x, mousePos.y, sun));
+
+                if (clickedSun) {
+                    if (clickedSun.owner === PLAYER) {
+                        if (isShiftPressed) {
+                            // SHIFT CLICK: Toggle selection for multi-select
+                            clickedSun.isSelected = !clickedSun.isSelected;
+                        } else {
+                            // NORMAL CLICK on a PLAYER sun
+                            if (selectedSuns.length > 0 && !clickedSun.isSelected) {
+                                // REINFORCE: We have suns selected, and we clicked a *different* player sun
+                                selectedSuns.forEach(s => s.launchParticles(clickedSun));
+                                selectedSuns.forEach(s => s.isSelected = false);
+                            } else {
+                                // SINGLE SELECT: No suns selected, or we clicked an already-selected sun.
+                                // Deselect all *except* the clicked one, then toggle it.
+                                suns.forEach(s => {
+                                    if (s !== clickedSun) s.isSelected = false;
+                                });
+                                clickedSun.isSelected = !clickedSun.isSelected;
+                            }
+                        }
+                    } else {
+                        // ATTACK: Clicked on a non-player sun. Send all selected.
+                        if (selectedSuns.length > 0) {
+                            selectedSuns.forEach(s => s.launchParticles(clickedSun));
+                            selectedSuns.forEach(s => s.isSelected = false);
+                        }
+                    }
+                } else {
+                    // Clicked on empty space: Deselect all
+                    selectedSuns.forEach(s => s.isSelected = false);
+                }
+            }
+            
+            function handleResize() {
+                if (!gameRunning) {
+                    // If game hasn't started (i.e., menu is still open), just restart
+                    startGame(totalAIs || 1);
+                    if (!isPaused) {
+                        togglePause();
+                    }
+                    return;
+                }
+
+                // Pause the game if it's running
+                if (!isPaused) {
+                    togglePause();
+                }
+
+                const oldW = canvas.width;
+                const oldH = canvas.height;
+                const newW = window.innerWidth;
+                const newH = window.innerHeight;
+
+                canvas.width = newW;
+                canvas.height = newH;
+
+                // Recalculate sun positions
+                suns.forEach(sun => {
+                    sun.x = (sun.x / oldW) * newW;
+                    sun.y = (sun.y / oldH) * newH;
+                });
+                
+                // Recalculate particle positions
+                particles.forEach(p => {
+                    p.x = (p.x / oldW) * newW;
+                    p.y = (p.y / oldH) * newH;
+                    // Recalculate velocity vector to point to new target location
+                    const target = p.targetSun;
+                    const dirAngle = Math.atan2(target.y - p.y, target.x - p.x);
+                    p.dx = Math.cos(dirAngle) * GAME_TUNING.PARTICLE_SPEED;
+                    p.dy = Math.sin(dirAngle) * GAME_TUNING.PARTICLE_SPEED;
+                });
+
+                // No need to restart, just re-render
+                render();
+            }
+            
+            // --- Event Listeners ---
+            canvas.addEventListener('click', handleCanvasClick);
+            canvas.addEventListener('mousemove', updateMousePosition);
+            canvas.addEventListener('mouseenter', () => isMouseOnCanvas = true);
+            canvas.addEventListener('mouseleave', () => isMouseOnCanvas = false);
+            window.addEventListener('resize', handleResize);
+            
+            // Shift key listeners
+            window.addEventListener('keydown', (e) => {
+                if (e.key === 'Shift') isShiftPressed = true;
+            });
+            window.addEventListener('keyup', (e) => {
+                if (e.key === 'Shift') isShiftPressed = false;
+            });
+            
+            // Menu Button Listeners
+            ui.restartButton.addEventListener('click', () => {
+                // This button is on the Game Over screen
+                startGame(1);
+                togglePause(); // Open the pause menu
+            });
+            
+            ui.pauseButton.addEventListener('click', () => togglePause());
+            ui.resumeButton.addEventListener('click', () => togglePause());
+            
+            ui.pauseRestart1AI.addEventListener('click', () => {
+                togglePause(true); // force unpause
+                startGame(1);
+            });
+            ui.pauseRestart2AI.addEventListener('click', () => {
+                togglePause(true);
+                startGame(2);
+            });
+            ui.pauseRestart3AI.addEventListener('click', () => {
+                togglePause(true);
+                startGame(3);
+            });
+            
+            // Initial load
+            applyGameTuning(); // Apply background image/opacity
+            startGame(1);
+            togglePause(); // Start paused with menu open
+            
+            requestAnimationFrame(gameLoop);
+        });
+    </script>
+</body>
+</html>
